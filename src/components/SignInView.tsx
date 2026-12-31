@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { CheckCircle2, Eye, EyeOff, Loader2, ShieldCheck, Sparkles } from "lucide-react";
 import { AuthUser, UserRole } from "@/lib/types";
 
@@ -10,6 +10,61 @@ export function SignInView({ onSignedIn }: { onSignedIn: (user: AuthUser) => voi
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [keyboardInset, setKeyboardInset] = useState(0);
+  const activeInputRef = useRef<HTMLInputElement | null>(null);
+  const scrollTimerRef = useRef<number | null>(null);
+
+  const scrollActiveIntoView = useCallback((el?: HTMLInputElement | null) => {
+    const target = el ?? activeInputRef.current;
+    if (!target) return;
+    target.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === "undefined" || !window.visualViewport) return;
+    const vv = window.visualViewport;
+    const updateInset = () => {
+      const inset = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
+      setKeyboardInset(inset > 80 ? inset : 0);
+    };
+    const handleResize = () => {
+      updateInset();
+      if (activeInputRef.current && document.activeElement === activeInputRef.current) {
+        scrollActiveIntoView(activeInputRef.current);
+      }
+    };
+    vv.addEventListener("resize", handleResize);
+    vv.addEventListener("scroll", updateInset);
+    return () => {
+      vv.removeEventListener("resize", handleResize);
+      vv.removeEventListener("scroll", updateInset);
+    };
+  }, [scrollActiveIntoView]);
+
+  useEffect(() => {
+    return () => {
+      if (scrollTimerRef.current !== null) {
+        window.clearTimeout(scrollTimerRef.current);
+      }
+    };
+  }, []);
+
+  function handleInputFocus(e: React.FocusEvent<HTMLInputElement>) {
+    const input = e.currentTarget;
+    activeInputRef.current = input;
+    if (scrollTimerRef.current !== null) {
+      window.clearTimeout(scrollTimerRef.current);
+    }
+    scrollTimerRef.current = window.setTimeout(() => {
+      scrollActiveIntoView(input);
+    }, 250);
+  }
+
+  function handleInputBlur(e: React.FocusEvent<HTMLInputElement>) {
+    if (activeInputRef.current === e.currentTarget) {
+      activeInputRef.current = null;
+    }
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -62,7 +117,10 @@ export function SignInView({ onSignedIn }: { onSignedIn: (user: AuthUser) => voi
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-100 via-[#eef3fb] to-blue-50 flex items-center justify-center p-4 sm:p-6">
+    <div
+      className="min-h-[100dvh] bg-gradient-to-br from-slate-100 via-[#eef3fb] to-blue-50 flex items-start md:items-center justify-center p-4 pt-6 sm:p-6 transition-[padding] duration-150"
+      style={keyboardInset > 0 ? { paddingBottom: `${keyboardInset + 24}px` } : undefined}
+    >
       <div className="w-full max-w-4xl grid grid-cols-1 md:grid-cols-2 rounded-3xl bg-white shadow-[0_24px_60px_-15px_rgba(11,74,153,0.18)] border border-slate-200/70 overflow-hidden">
         {/* Left Brand Panel */}
         <div className="hidden md:flex flex-col justify-between bg-gradient-to-br from-[#072a5c] via-brand-deep to-brand-bright text-white p-10 relative overflow-hidden">
@@ -101,8 +159,8 @@ export function SignInView({ onSignedIn }: { onSignedIn: (user: AuthUser) => voi
         </div>
 
         {/* Right Sign-In Form */}
-        <div className="p-8 sm:p-10 flex flex-col justify-center">
-          <div className="md:hidden text-center mb-6">
+        <div className="p-6 sm:p-10 flex flex-col justify-center">
+          <div className="md:hidden text-center mb-4">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src="/logo.png"
@@ -112,7 +170,7 @@ export function SignInView({ onSignedIn }: { onSignedIn: (user: AuthUser) => voi
             <h1 className="text-xl font-extrabold text-slate-900">Document Uploader</h1>
           </div>
 
-          <div className="mb-6">
+          <div className="mb-5 sm:mb-6">
             <h2 className="text-2xl font-extrabold text-slate-900 tracking-tight">Welcome back</h2>
             <p className="text-sm text-slate-500 mt-1">
               Sign in with your company account created by your admin.
@@ -128,9 +186,11 @@ export function SignInView({ onSignedIn }: { onSignedIn: (user: AuthUser) => voi
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
+                onFocus={handleInputFocus}
+                onBlur={handleInputBlur}
                 placeholder="name@company.com"
                 autoComplete="email"
-                className="w-full rounded-xl border border-slate-200 bg-slate-50/60 px-4 py-3 text-sm text-slate-900 outline-none focus:bg-white focus:border-brand-bright focus:ring-4 focus:ring-brand-soft transition"
+                className="w-full scroll-my-24 rounded-xl border border-slate-200 bg-slate-50/60 px-4 py-3 text-base sm:text-sm text-slate-900 outline-none focus:bg-white focus:border-brand-bright focus:ring-4 focus:ring-brand-soft transition"
               />
             </div>
 
@@ -143,9 +203,11 @@ export function SignInView({ onSignedIn }: { onSignedIn: (user: AuthUser) => voi
                   type={showPassword ? "text" : "password"}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
+                  onFocus={handleInputFocus}
+                  onBlur={handleInputBlur}
                   placeholder="Enter your password"
                   autoComplete="current-password"
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50/60 pl-4 pr-11 py-3 text-sm text-slate-900 outline-none focus:bg-white focus:border-brand-bright focus:ring-4 focus:ring-brand-soft transition"
+                  className="w-full scroll-my-24 rounded-xl border border-slate-200 bg-slate-50/60 pl-4 pr-11 py-3 text-base sm:text-sm text-slate-900 outline-none focus:bg-white focus:border-brand-bright focus:ring-4 focus:ring-brand-soft transition"
                 />
                 <button
                   type="button"
